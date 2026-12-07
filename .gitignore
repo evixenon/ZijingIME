@@ -2,3 +2,5 @@
 /docs/
 /.agents/
 /.scratch/
+/windows/build/
+/data/flypy.tsv
