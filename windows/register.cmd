@@ -1,11 +1,27 @@
 @echo off
-if not exist "%~dp0build\ZijingIME.dll" (
-    echo Build not found. Run windows/build.sh first.
-    exit /b 1
+setlocal
+set "dll=%~dp0build\ZijingIME.dll"
+set "table=%~dp0..\data\flypy.tsv"
+set "result=1"
+
+if not exist "%dll%" (
+    echo Registration failed. The DLL was not found:
+    echo "%dll%"
+    goto failed
 )
-if not exist "%~dp0..\data\flypy.tsv" (
-    echo Missing data\flypy.tsv. See README.md.
-    exit /b 1
+if not exist "%table%" (
+    echo Registration failed. The code table was not found:
+    echo "%table%"
+    goto failed
 )
-"%SystemRoot%\System32\regsvr32.exe" "%~dp0build\ZijingIME.dll"
-exit /b %errorlevel%
+start "" /wait "%SystemRoot%\System32\regsvr32.exe" "%dll%"
+set "result=%errorlevel%"
+if "%result%"=="0" exit /b 0
+
+echo Registration failed. regsvr32 exit code: %result%
+echo DLL: "%dll%"
+echo Run this script from an administrator Command Prompt and check the Windows error dialog.
+
+:failed
+pause
+exit /b %result%

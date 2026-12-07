@@ -1,6 +1,6 @@
 # 贡献指南
 
-字径目前以 Windows 输入兼容性和小鹤音形日常输入为重点。构建、注册和卸载方法见 [README](README.md)。
+字径目前以 Windows 输入兼容性和小鹤音形日常输入为重点。用户操作见 [Windows 使用指南](WINDOWS.md)。
 
 ## 提交改动
 
@@ -8,16 +8,11 @@
 - 修改候选窗时，请验证首键出候选后能继续打码、选字和开始下一组输入，以及切换输入框后旧候选是否清除。
 - 提交外部码表或其他素材时，请注明来源、版本和适用许可，并附上再分发条件及所需署名。
 
-## 共用输入规则回归
+## Windows 构建与回归
 
-在 WSL 或 Linux 的仓库根目录运行下列命令。测试用独立临时码表检查顶屏、空码、切换、提交失败和码表校验。
+使用 `bash windows/build.sh` 构建输入法和修改器，注册方法与发布包相同。可传入绝对路径作为构建目录，在原安装的 DLL 被占用时构建独立副本。
 
-```bash
-test_dir=$(mktemp -d)
-g++ -std=c++17 -Wall -Wextra -Wpedantic -Isrc/core \
-    tests/stage1.cpp src/core/code_table.cpp src/core/input_state.cpp -o "$test_dir/stage1"
-"$test_dir/stage1" "$test_dir/table.tsv"
-```
+在 WSL 或 Linux 的仓库根目录运行 `bash tests/run.sh`，验证共用输入规则、码表草稿和保存后重载的候选顺序。可追加 `stage1` 或 `stage2` 单独验证。Windows 打包及手工验收见 [发布指南](RELEASES.md)。
 
 ## 本地诊断
 

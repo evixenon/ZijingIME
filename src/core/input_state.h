@@ -27,7 +27,7 @@ public:
     void ResetPage() { page_ = 0; }
     void TurnPage(bool forward);
     void Backspace();
-    void Letter(wchar_t letter, const Submit& submit);
+    void Letter(wchar_t letter, const Submit& submit, const std::function<void()>& start_group = {});
     void Select(size_t index, bool space, const Submit& submit);
     void Toggle(const Submit& submit);
 private:

@@ -1,4 +1,5 @@
 #include "code_table.h"
+#include "code_entry.h"
 #include <cstdint>
 #include <fstream>
 #include <string_view>
@@ -44,6 +45,23 @@ bool DecodeUtf8(std::string_view bytes, std::wstring& text) {
 }
 }
 
+std::optional<CodeEntry> ParseCodeEntry(std::string_view line) {
+    if (line.empty() || line.front() == '#') return std::nullopt;
+    size_t tab = line.find('\t');
+    if (tab == 0 || tab == std::string_view::npos) return std::nullopt;
+    auto code = line.substr(tab + 1);
+    if (code.empty() || code.size() > 4 || code.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != code.npos) {
+        return std::nullopt;
+    }
+    auto bytes = line.substr(0, tab);
+    CodeEntry entry;
+    if (bytes.find_first_of(std::string_view("\0\n", 2)) != bytes.npos || !DecodeUtf8(bytes, entry.text)) {
+        return std::nullopt;
+    }
+    entry.code.assign(code.begin(), code.end());
+    return entry;
+}
+
 bool CodeTable::Load(const std::filesystem::path& path) {
     std::ifstream input(path, std::ios::binary);
     if (!input) return false;
@@ -52,19 +70,10 @@ bool CodeTable::Load(const std::filesystem::path& path) {
     std::string line;
     bool first_line = true;
     while (std::getline(input, line)) {
-        if (first_line && line.compare(0, 3, "\xEF\xBB\xBF") == 0) line.erase(0, 3);
+        if (first_line && line.compare(0, utf8_bom.size(), utf8_bom) == 0) line.erase(0, utf8_bom.size());
         first_line = false;
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line.empty() || line[0] == '#') continue;
-
-        size_t tab = line.find('\t');
-        if (tab == 0 || tab == std::string::npos || line.find('\t', tab + 1) != std::string::npos) continue;
-        size_t code_length = line.size() - tab - 1;
-        if (!code_length || code_length > 4 || line.find_first_not_of("abcdefghijklmnopqrstuvwxyz", tab + 1) != std::string::npos) continue;
-        std::wstring text;
-        if (line.find('\0') != std::string::npos || !DecodeUtf8(std::string_view(line).substr(0, tab), text)) continue;
-        std::wstring code(line.begin() + tab + 1, line.end());
-        entries[code].push_back(std::move(text));
+        if (auto entry = ParseCodeEntry(line)) entries[entry->code].push_back(std::move(entry->text));
     }
     if (!input.eof() || input.bad()) return false;
     entries_.swap(entries);

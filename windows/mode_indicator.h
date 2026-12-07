@@ -2,10 +2,16 @@
 
 #include <msctf.h>
 
+#ifndef __ITfMenu_INTERFACE_DEFINED__
+struct ITfMenu : IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE AddMenuItem(UINT, DWORD, HBITMAP, HBITMAP,
+                                                  const WCHAR*, ULONG, ITfMenu**) = 0;
+};
+#endif
+
 // Older MinGW headers omit the language bar button interface.
 #ifndef __ITfLangBarItemButton_INTERFACE_DEFINED__
 enum TfLBIClick { TF_LBI_CLK_RIGHT = 1, TF_LBI_CLK_LEFT = 2 };
-struct ITfMenu;
 struct ITfLangBarItemButton : ITfLangBarItem {
     virtual HRESULT STDMETHODCALLTYPE OnClick(TfLBIClick, POINT, const RECT*) = 0;
     virtual HRESULT STDMETHODCALLTYPE InitMenu(ITfMenu*) = 0;

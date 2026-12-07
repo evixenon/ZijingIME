@@ -1,0 +1,33 @@
+name: Release Windows x64
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64-posix
+      - name: Test, build and package
+        env:
+          CXX: x86_64-w64-mingw32-g++-posix
+        run: |
+          bash tests/run.sh
+          bash windows/build.sh
+          bash windows/package.sh windows/build/ZijingIME-windows-x64.zip
+      - name: Publish Windows ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create --verify-tag --generate-notes "$TAG" \
+            'windows/build/ZijingIME-windows-x64.zip#字径 Windows x64'

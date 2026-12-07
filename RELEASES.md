@@ -1,21 +1,19 @@
 # 发布指南
 
-Windows 试用版通过 GitHub Releases 发布。发布包包含 x64 DLL、注册与卸载脚本、安装说明和相应许可文件。按 [README](README.md) 的目录结构打包，以便脚本能找到 DLL。随包提供的码表需要有明确的再分发许可。当前码表的核查状态见 [第三方码表来源](THIRD_PARTY_NOTICES.md)。使用独立提供的码表时，在发布说明里写清放置路径、格式和准备步骤。
+Windows x64 发布包包含预编译的 DLL、码表修改器、安装和卸载脚本、安装与升级说明及 MinGW-w64 和 GCC 运行库许可。包内 `data/flypy.tsv` 是默认码表，`data/README.md` 提供测试词条例子。[安装](README.md#安装-windows-x64-版) · [升级与卸载](WINDOWS.md) · [第三方码表来源](THIRD_PARTY_NOTICES.md)
 
-发布前在独立目录按说明试一遍安装、连续打码、四码唯一上屏和卸载。升级时用一份改过候选顺序的码表验证个人改动能保留。
+## 构建发布包
 
-## 发布说明模板
+在 Ubuntu 或 Ubuntu WSL 的仓库根目录运行以下命令。
 
-```markdown
-# 字径 <版本号>
-
-## 支持的平台
-
-- Windows x64
-
-## 主要变化
-
-## 安装、升级与卸载
-
-## 已知问题
+```bash
+sudo apt-get install g++-mingw-w64-x86-64-posix
+CXX=x86_64-w64-mingw32-g++-posix bash windows/build.sh
+bash windows/package.sh windows/build/ZijingIME-windows-x64.zip
 ```
+
+本地试用旧版小鹤音形字典时，运行 `bash windows/package.sh windows/build/ZijingIME-local-xhup.zip windows/build --local-xhup`。这份字典的公开再分发许可尚待核实。[码表来源](THIRD_PARTY_NOTICES.md)
+
+向 GitHub 推送 `v*` 版本标签会触发 Release 工作流。工作流运行回归测试并构建 ZIP，然后创建同名 GitHub Release 并上传 ZIP。
+
+发布前，在独立目录解压 ZIP，先用随包码表试装。另用独立测试码表验证候选编辑。在 Windows x64 上试装，单击任务栏的「中」或「英」验证中英文切换，右键打开码表编辑器，核对它显示的码表路径。在飞书和原生文本框验证连续打码、选字与上屏。用第一阶段的副本验证升级，保留含增词、删词和调序的码表，确认候选实际顺序。演练恢复旧版、卸载后从系统移除字径，以及重装后读取原码表。

@@ -1,12 +1,15 @@
 #define WIN32_LEAN_AND_MEAN
 #define _WIN32_WINNT 0x0a00
+#include "installed_table.h"
 #include <windows.h>
 #include <msctf.h>
 #include <initguid.h>
 #include <inputscope.h>
 #include <olectl.h>
 #include <algorithm>
+#include <memory>
 #include <new>
+#include <optional>
 #include <cstdio>
 #include <wchar.h>
 #include "candidate_window.h"
@@ -184,20 +187,27 @@ public:
     }
 };
 
+class TextService;
+
 class ModeIndicator final : public ITfLangBarItemButton, public ITfSource {
     ServerReference server_;
     ULONG refs_ = 1;
+    TextService* service_;
     bool chinese_;
     bool visible_ = true;
     ComPtr<ITfLangBarItemSink> sink_;
     const wchar_t* Label() const { return chinese_ ? L"中" : L"英"; }
     static constexpr DWORD update_content = 0x00000007; // TF_LBI_ICON | TF_LBI_TEXT | TF_LBI_TOOLTIP
     static constexpr DWORD update_status = 0x00010000; // TF_LBI_STATUS
-    static constexpr DWORD tray_button = 0x00010002; // TF_LBI_STYLE_BTN_BUTTON | TF_LBI_STYLE_SHOWNINTRAY
+    static constexpr DWORD tray_button = 0x00030002; // TF_LBI_STYLE_BTN_BUTTON | TF_LBI_STYLE_BTN_MENU | TF_LBI_STYLE_SHOWNINTRAY
+    static constexpr UINT open_editor = 1;
+    static constexpr wchar_t editor_label[] = L"码表编辑器";
+    void ToggleMode();
     static constexpr DWORD hidden = 0x00000001; // TF_LBI_STATUS_HIDDEN
 
 public:
-    explicit ModeIndicator(bool chinese) : chinese_(chinese) {}
+    ModeIndicator(TextService& service, bool chinese) : service_(&service), chinese_(chinese) {}
+    void DetachService() { service_ = nullptr; }
     void SetMode(bool chinese) {
         if (chinese_ == chinese) return;
         chinese_ = chinese;
@@ -292,9 +302,59 @@ public:
         DeleteDC(dc);
         return *icon ? S_OK : E_OUTOFMEMORY;
     }
-    HRESULT STDMETHODCALLTYPE OnClick(TfLBIClick, POINT, const RECT*) override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE InitMenu(ITfMenu*) override { return E_NOTIMPL; }
-    HRESULT STDMETHODCALLTYPE OnMenuSelect(UINT) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE OnClick(TfLBIClick click, POINT point, const RECT*) override {
+        if (click == TF_LBI_CLK_LEFT) {
+            ToggleMode();
+            return S_OK;
+        }
+        if (click != TF_LBI_CLK_RIGHT) return S_OK;
+        HWND owner = GetActiveWindow();
+        if (!owner) owner = GetForegroundWindow();
+        if (!owner) return E_FAIL;
+
+        HMENU menu = CreatePopupMenu();
+        if (!menu) return HRESULT_FROM_WIN32(GetLastError());
+        if (!AppendMenuW(menu, MF_STRING, open_editor, editor_label)) {
+            HRESULT result = HRESULT_FROM_WIN32(GetLastError());
+            DestroyMenu(menu);
+            return result;
+        }
+        UINT selected = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
+                                         point.x, point.y, owner, nullptr);
+        DestroyMenu(menu);
+        return selected ? OnMenuSelect(selected) : S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE InitMenu(ITfMenu* menu) override {
+        return menu->AddMenuItem(open_editor, 0, nullptr, nullptr, editor_label,
+                                 ARRAYSIZE(editor_label) - 1, nullptr);
+    }
+    HRESULT STDMETHODCALLTYPE OnMenuSelect(UINT id) override {
+        if (id != open_editor) return E_INVALIDARG;
+        try {
+            wchar_t binary[MAX_PATH];
+            DWORD length = GetModuleFileNameW(module, binary, ARRAYSIZE(binary));
+            if (!length) return HRESULT_FROM_WIN32(GetLastError());
+            if (length >= ARRAYSIZE(binary)) return HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
+
+            auto editor = std::filesystem::path(binary).replace_filename(L"ZijingTableEditor.exe");
+            STARTUPINFOW startup{};
+            startup.cb = sizeof(startup);
+            PROCESS_INFORMATION process{};
+            if (!CreateProcessW(editor.c_str(), nullptr, nullptr, nullptr, FALSE, 0,
+                                nullptr, nullptr, &startup, &process)) {
+                DWORD error = GetLastError();
+                auto message = std::wstring(L"无法打开码表编辑器。\n") + editor.wstring() +
+                               L"\nWindows 错误 " + std::to_wstring(error);
+                MessageBoxW(GetActiveWindow(), message.c_str(), name, MB_OK | MB_ICONERROR);
+                return HRESULT_FROM_WIN32(error);
+            }
+            CloseHandle(process.hThread);
+            CloseHandle(process.hProcess);
+            return S_OK;
+        } catch (const std::bad_alloc&) {
+            return E_OUTOFMEMORY;
+        }
+    }
     HRESULT STDMETHODCALLTYPE AdviseSink(REFIID iid, IUnknown* unknown, DWORD* cookie) override {
         if (iid != __uuidof(ITfLangBarItemSink) || !unknown || !cookie) return E_INVALIDARG;
         if (sink_.get()) return CONNECT_E_ADVISELIMIT;
@@ -329,6 +389,8 @@ class TextService final : public ITfTextInputProcessor, public ITfKeyEventSink,
     HWND input_window_ = nullptr;
     CodeTable table_;
     InputState input_{table_};
+    std::filesystem::path table_path_;
+    std::optional<WIN32_FILE_ATTRIBUTE_DATA> table_stamp_;
     std::filesystem::path local_dir_;
     bool diagnostics_ = false;
     bool committing_ = false;
@@ -347,21 +409,44 @@ class TextService final : public ITfTextInputProcessor, public ITfKeyEventSink,
         CloseHandle(file);
     }
 
-    void LoadTable() {
-        wchar_t path[MAX_PATH];
-        DWORD length = GetModuleFileNameW(module, path, ARRAYSIZE(path));
+    static bool SameTableStamp(const WIN32_FILE_ATTRIBUTE_DATA& first, const WIN32_FILE_ATTRIBUTE_DATA& second) {
+        return CompareFileTime(&first.ftLastWriteTime, &second.ftLastWriteTime) == 0 &&
+               CompareFileTime(&first.ftCreationTime, &second.ftCreationTime) == 0 &&
+               first.nFileSizeHigh == second.nFileSizeHigh && first.nFileSizeLow == second.nFileSizeLow;
+    }
+
+    void LoadTable(bool force = true) {
         HRESULT result = E_FAIL;
         try {
-            if (local_dir_.empty()) {
-                DWORD local_length = GetEnvironmentVariableW(L"LOCALAPPDATA", path, ARRAYSIZE(path));
-                if (local_length && local_length < ARRAYSIZE(path)) local_dir_ = std::filesystem::path(path) / L"ZijingIME";
-                length = GetModuleFileNameW(module, path, ARRAYSIZE(path));
+            wchar_t path[MAX_PATH];
+            if (table_path_.empty()) {
+                DWORD length = GetModuleFileNameW(module, path, ARRAYSIZE(path));
+                if (length && length < ARRAYSIZE(path)) table_path_ = InstalledTablePath(path);
             }
-            if (!local_dir_.empty()) diagnostics_ = GetFileAttributesW((local_dir_ / L"diagnostics.on").c_str()) != INVALID_FILE_ATTRIBUTES;
-            if (length && length < ARRAYSIZE(path) &&
-                table_.Load(std::filesystem::path(path).parent_path().parent_path().parent_path() / L"data" / L"flypy.tsv")) {
-                result = S_OK;
-                input_.ResetPage();
+            if (force) {
+                if (local_dir_.empty()) {
+                    DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", path, ARRAYSIZE(path));
+                    if (length && length < ARRAYSIZE(path)) local_dir_ = std::filesystem::path(path) / L"ZijingIME";
+                }
+                if (!local_dir_.empty()) diagnostics_ = GetFileAttributesW((local_dir_ / L"diagnostics.on").c_str()) != INVALID_FILE_ATTRIBUTES;
+            }
+            WIN32_FILE_ATTRIBUTE_DATA stamp;
+            if (GetFileAttributesExW(table_path_.c_str(), GetFileExInfoStandard, &stamp)) {
+                if (!force && table_stamp_ && SameTableStamp(stamp, *table_stamp_)) return;
+                // Hold a read handle while parsing to exclude in-place writers and replacements.
+                HANDLE table_file = CreateFileW(table_path_.c_str(), GENERIC_READ, FILE_SHARE_READ,
+                                                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+                if (table_file != INVALID_HANDLE_VALUE) {
+                    std::unique_ptr<void, decltype(&CloseHandle)> read_lock(table_file, CloseHandle);
+                    if (table_.Load(table_path_)) {
+                        table_stamp_ = stamp;
+                        result = S_OK;
+                        input_.ResetPage();
+                    }
+                }
+            } else {
+                table_stamp_.reset();
+                if (!force) return;
             }
         } catch (const std::bad_alloc&) {
             result = E_OUTOFMEMORY;
@@ -472,7 +557,10 @@ class TextService final : public ITfTextInputProcessor, public ITfKeyEventSink,
         if (reload) return true;
         if (!chinese_key) return false;
         if (key == VK_ESCAPE) return true;
-        if (letter) return table_.Available();
+        if (letter) {
+            if (!table_.Available()) LoadTable(false);
+            return table_.Available();
+        }
         return input_.Pending() && (key == VK_BACK || key == VK_SPACE || key == VK_PRIOR ||
                                    key == VK_NEXT || (key >= '1' && key <= '3'));
     }
@@ -524,6 +612,21 @@ class TextService final : public ITfTextInputProcessor, public ITfKeyEventSink,
         if (target_epoch_ == epoch && GuiInfo().hwndFocus == gui.hwndFocus) {
             popup_.Show(module, gui.hwndFocus, anchor, above, input_);
         }
+    }
+
+    friend class ModeIndicator;
+    void ToggleFromTaskbar() {
+        ComPtr<ITfDocumentMgr> document;
+        ComPtr<ITfContext> context;
+        if (manager_.get() && SUCCEEDED(manager_->GetFocus(document.out())) && document.get()) {
+            document->GetTop(context.out());
+        }
+        if (context.get() && Protected(context.get(), GuiInfo().hwndFocus)) {
+            Cancel();
+            return;
+        }
+        if (!context.get()) Cancel();
+        ToggleMode(context.get());
     }
 
     void ToggleMode(ITfContext* context) {
@@ -586,7 +689,7 @@ public:
             WatchSystemMode();
             LoadTable();
             if (SUCCEEDED(manager->QueryInterface(IID_PPV_ARGS(indicator_manager_.out())))) {
-                *indicator_.out() = new (std::nothrow) ModeIndicator(input_.Chinese());
+                *indicator_.out() = new (std::nothrow) ModeIndicator(*this, input_.Chinese());
                 if (indicator_.get() && FAILED(indicator_manager_->AddItem(indicator_.get()))) indicator_.reset();
             }
         }
@@ -595,7 +698,10 @@ public:
     HRESULT STDMETHODCALLTYPE Deactivate() override {
         Cancel();
         popup_.Destroy();
-        if (indicator_.get()) indicator_manager_->RemoveItem(indicator_.get());
+        if (indicator_.get()) {
+            indicator_->DetachService();
+            indicator_manager_->RemoveItem(indicator_.get());
+        }
         indicator_.reset();
         indicator_manager_.reset();
         if (system_mode_.get()) Unadvise(system_mode_.get(), system_mode_cookie_);
@@ -670,7 +776,7 @@ public:
                     return S_OK;
                 }
             }
-            input_.Letter(static_cast<wchar_t>(key - 'A' + 'a'), submit);
+            input_.Letter(static_cast<wchar_t>(key - 'A' + 'a'), submit, [this] { LoadTable(false); });
         }
         UpdateCandidates(context);
         return S_OK;
@@ -704,6 +810,14 @@ public:
         return S_OK;
     }
 };
+
+void ModeIndicator::ToggleMode() {
+    auto* service = service_;
+    if (!service) return;
+    service->AddRef();
+    service->ToggleFromTaskbar();
+    service->Release();
+}
 
 class Factory final : public IClassFactory {
     ServerReference server_;
