@@ -38,7 +38,7 @@ output.parent.mkdir(parents=True, exist_ok=True)
 with ZipFile(output, "w", ZIP_DEFLATED) as package:
     for name, path in files.items():
         package.write(path, name)
-    for name in ("register.cmd", "unregister.cmd"):
+    for name in ("register.cmd", "unregister.cmd", "update.cmd", "update.ps1"):
         path = Path("windows") / name
         package.writestr(str(path), path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
 PY

@@ -18,6 +18,7 @@ public:
 
     explicit InputState(const CodeTable& table) : table_(table) {}
     bool Pending() const { return length_ != 0; }
+    bool HasFullCodeCandidate() const { return length_ == 4 && Candidates(); }
     bool Chinese() const { return chinese_; }
     const wchar_t* Code() const { return code_; }
     size_t Page() const { return page_; }
@@ -27,6 +28,7 @@ public:
     void ResetPage() { page_ = 0; }
     void TurnPage(bool forward);
     void Backspace();
+    CommitResult FinishFullCode(const Submit& submit);
     void Letter(wchar_t letter, const Submit& submit, const std::function<void()>& start_group = {});
     void Select(size_t index, bool space, const Submit& submit);
     void Toggle(const Submit& submit);

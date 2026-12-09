@@ -15,11 +15,16 @@
 #include "candidate_window.h"
 #include "mode_indicator.h"
 
+#ifndef ZIJING_BUILD_VERSION
+#define ZIJING_BUILD_VERSION L"local " __DATE__ L" " __TIME__
+#endif
+
 namespace {
 constexpr CLSID clsid = {0x6be772bc, 0x05d0, 0x4beb, {0x96, 0x70, 0xff, 0xbc, 0x44, 0x6f, 0x8d, 0x6b}};
 constexpr GUID profile = {0x4707287c, 0xc2a6, 0x4b48, {0xbc, 0xf1, 0x45, 0x37, 0x6a, 0x7d, 0x65, 0xde}};
 constexpr LANGID language = MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED);
 constexpr wchar_t name[] = L"字径 · Zijing IME";
+constexpr wchar_t build_version[] = L"Zijing IME " ZIJING_BUILD_VERSION;
 HINSTANCE module;
 LONG server_refs;
 
@@ -438,7 +443,7 @@ class TextService final : public ITfTextInputProcessor, public ITfKeyEventSink,
                                                 nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
                 if (table_file != INVALID_HANDLE_VALUE) {
                     std::unique_ptr<void, decltype(&CloseHandle)> read_lock(table_file, CloseHandle);
-                    if (table_.Load(table_path_)) {
+                    if (table_.Load(table_path_, build_version)) {
                         table_stamp_ = stamp;
                         result = S_OK;
                         input_.ResetPage();
@@ -538,31 +543,34 @@ class TextService final : public ITfTextInputProcessor, public ITfKeyEventSink,
         return hr != S_OK || result != S_OK;
     }
 
-    bool OwnsKey(ITfContext* context, WPARAM key, bool test) {
+    enum class KeyAction { pass, handle, commit_then_pass };
+
+    KeyAction RouteKey(ITfContext* context, WPARAM key, bool test) {
         HWND window = GuiInfo().hwndFocus;
         if (input_.Pending() && (!SameContext(context_.get(), context) || input_window_ != window)) Cancel();
-        if (test) {
-            // TSF only calls OnKeyDown for keys claimed during OnTestKeyDown.
-            if (key == VK_RETURN || key == VK_TAB || key == VK_LEFT || key == VK_RIGHT ||
-                key == VK_UP || key == VK_DOWN || key == VK_HOME || key == VK_END) Cancel();
-        }
         const bool reload = ReloadKey(key);
         const bool chinese_key = input_.Chinese() && !ModifierHeld() && GetKeyState(VK_SHIFT) >= 0;
         const bool letter = chinese_key && key >= 'A' && key <= 'Z' && (GetKeyState(VK_CAPITAL) & 1) == 0;
-        if (!input_.Pending() && !reload && !letter && !(chinese_key && key == VK_ESCAPE)) return false;
+        const bool candidate_key = chinese_key && input_.Pending() &&
+            (key == VK_BACK || key == VK_SPACE || key == VK_PRIOR || key == VK_NEXT || (key >= '1' && key <= '3'));
+        const bool handled = reload || letter || candidate_key || (chinese_key && key == VK_ESCAPE);
+        const bool modifier = key == VK_SHIFT || key == VK_CONTROL || key == VK_MENU || key == VK_LWIN ||
+            key == VK_RWIN || (key >= VK_LSHIFT && key <= VK_RMENU);
+        const bool commit_then_pass = !handled && !modifier && input_.HasFullCodeCandidate();
+        if (test && !commit_then_pass &&
+            (key == VK_RETURN || key == VK_TAB || key == VK_LEFT || key == VK_RIGHT ||
+             key == VK_UP || key == VK_DOWN || key == VK_HOME || key == VK_END)) Cancel();
+        if (!input_.Pending() && !handled) return KeyAction::pass;
         if (Protected(context, window)) {
             Cancel();
-            return false;
+            return KeyAction::pass;
         }
-        if (reload) return true;
-        if (!chinese_key) return false;
-        if (key == VK_ESCAPE) return true;
         if (letter) {
             if (!table_.Available()) LoadTable(false);
-            return table_.Available();
+            return table_.Available() ? KeyAction::handle : KeyAction::pass;
         }
-        return input_.Pending() && (key == VK_BACK || key == VK_SPACE || key == VK_PRIOR ||
-                                   key == VK_NEXT || (key >= '1' && key <= '3'));
+        if (handled) return KeyAction::handle;
+        return commit_then_pass ? KeyAction::commit_then_pass : KeyAction::pass;
     }
 
     CommitResult Submit(ITfContext* context, const wchar_t* text) {
@@ -742,11 +750,12 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnTestKeyDown(ITfContext* context, WPARAM key, LPARAM, BOOL* eaten) override {
-        *eaten = OwnsKey(context, key, true);
+        *eaten = RouteKey(context, key, true) != KeyAction::pass;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnKeyDown(ITfContext* context, WPARAM key, LPARAM data, BOOL* eaten) override {
-        *eaten = OwnsKey(context, key, false);
+        const auto action = RouteKey(context, key, false);
+        *eaten = action != KeyAction::pass;
         if (!*eaten) return S_OK;
         if (ReloadKey(key)) {
             if (!(data & 0x40000000)) {
@@ -756,7 +765,10 @@ public:
             return S_OK;
         }
         const auto submit = [this, context](const wchar_t* text) { return Submit(context, text); };
-        if (key == VK_ESCAPE) {
+        if (action == KeyAction::commit_then_pass) {
+            // Keep the key from reaching the application before a pending commit can be retried.
+            *eaten = input_.FinishFullCode(submit) == CommitResult::retry;
+        } else if (key == VK_ESCAPE) {
             if (!(data & 0x40000000)) ToggleMode(context);
             return S_OK;
         } else if (key == VK_PRIOR || key == VK_NEXT) {

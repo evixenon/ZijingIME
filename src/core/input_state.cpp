@@ -32,13 +32,17 @@ InputState::CommitResult InputState::Commit(const wchar_t* text, const Submit& s
     return result;
 }
 
+InputState::CommitResult InputState::FinishFullCode(const Submit& submit) {
+    if (const auto* candidates = Candidates()) {
+        return Commit(candidates->front().c_str(), submit);
+    }
+    Cancel();
+    return CommitResult::submitted;
+}
+
 void InputState::Letter(wchar_t letter, const Submit& submit, const std::function<void()>& start_group) {
     if (!chinese_ || !table_.Available() || letter < L'a' || letter > L'z') return;
-    if (length_ == 4) {
-        if (const auto* candidates = Candidates()) {
-            if (Commit(candidates->front().c_str(), submit) != CommitResult::submitted) return;
-        } else Cancel();
-    }
+    if (length_ == 4 && FinishFullCode(submit) != CommitResult::submitted) return;
     if (!length_ && start_group) start_group();
     code_[length_++] = letter;
     code_[length_] = 0;

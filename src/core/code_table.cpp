@@ -62,7 +62,7 @@ std::optional<CodeEntry> ParseCodeEntry(std::string_view line) {
     return entry;
 }
 
-bool CodeTable::Load(const std::filesystem::path& path) {
+bool CodeTable::Load(const std::filesystem::path& path, const wchar_t* build_version) {
     std::ifstream input(path, std::ios::binary);
     if (!input) return false;
 
@@ -76,6 +76,7 @@ bool CodeTable::Load(const std::filesystem::path& path) {
         if (auto entry = ParseCodeEntry(line)) entries[entry->code].push_back(std::move(entry->text));
     }
     if (!input.eof() || input.bad()) return false;
+    if (build_version) entries.insert_or_assign(L"oovv", std::vector<std::wstring>{build_version});
     entries_.swap(entries);
     loaded_ = true;
     return true;

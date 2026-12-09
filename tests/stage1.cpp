@@ -9,7 +9,7 @@ int main(int argc, char** argv) {
     const std::filesystem::path path = argv[1];
     std::ofstream(path, std::ios::binary)
         << "\xef\xbb\xbf# comment\r\n一\tabcd\nmissing tab\n二\tabcd\n三\tabcd\n四\tabcd\n"
-           "你好\tnihc\n似懂非懂\tsdf\n新\ts\n𠮷\tj\n不合法\tA\n\xed\xa0\x80\tx\n";
+           "你好\tnihc\n似懂非懂\tsdf\n新\ts\n𠮷\tj\n个人词条\toovv\n不合法\tA\n\xed\xa0\x80\tx\n";
     CodeTable table;
     assert(table.Load(path));
     assert(!table.Find(L"A") && !table.Find(L"x"));
@@ -84,4 +84,13 @@ int main(int argc, char** argv) {
     result = Result::target_lost;
     type(L"s");
     assert(!input.Pending() && text == L"你好一新四nih");
+
+    assert(table.Find(L"oovv")->front() == L"个人词条");
+    assert(table.Load(path, L"Zijing IME test build"));
+    result = Result::submitted;
+    text.clear();
+    type(L"oov");
+    assert(input.Pending() && text.empty());
+    type(L"v");
+    assert(!input.Pending() && text == L"Zijing IME test build");
 }
