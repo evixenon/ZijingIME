@@ -1,6 +1,6 @@
 # 发布指南
 
-Windows x64 发布包包含预编译的 DLL、码表修改器、安装和卸载脚本、安装与升级说明及 MinGW-w64 和 GCC 运行库许可。包内 `data/flypy.tsv` 是默认码表，`data/README.md` 提供测试词条例子。[安装](README.md#安装-windows-x64-版) · [升级与卸载](WINDOWS.md) · [第三方码表来源](THIRD_PARTY_NOTICES.md)
+Windows x64 发布包包含预编译的 DLL、码表修改器、安装和卸载脚本、安装与升级说明及 MinGW-w64 和 GCC 运行库许可。包内 `data/default.tsv` 是默认码表，`data/README.md` 提供测试词条例子。[安装](README.md#安装-windows-x64-版) · [升级与卸载](WINDOWS.md) · [第三方码表来源](THIRD_PARTY_NOTICES.md)
 
 ## 构建发布包
 

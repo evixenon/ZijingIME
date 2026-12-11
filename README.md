@@ -7,7 +7,7 @@
 ## 安装 Windows x64 版
 
 1. 从发布页下载 `ZijingIME-windows-x64.zip`，解压到准备长期使用的本地 NTFS 目录。码表修改器需要 Windows 10 1709 或更新版本。
-2. 发布包自带默认码表。有个人码表时可替换解压目录中的 `data\flypy.tsv`。[码表格式与示例](data/README.md)
+2. 发布包自带默认码表。有个人码表时可替换解压目录中的 `data\default.tsv`。[码表格式与示例](data/README.md)
 3. 在管理员命令提示符中运行 `windows\register.cmd`。
 4. 在 Windows 的「中文（简体，中国）」语言选项中添加 **字径 · Zijing IME**，按 `Win+Space` 切换。
 

@@ -37,12 +37,18 @@ function Update-ZijingFiles($source, $destination) {
 
         $sourceRoot = Split-Path -Parent (Split-Path -Parent $source)
         $installRoot = Split-Path -Parent (Split-Path -Parent $destination)
-        $table = Join-Path $installRoot 'data\flypy.tsv'
+        $table = Join-Path $installRoot 'data\default.tsv'
         if (![IO.File]::Exists($table)) {
+            $legacyTable = Join-Path $installRoot 'data\flypy.tsv'
+            $tableSource = if ([IO.File]::Exists($legacyTable)) {
+                $legacyTable
+            } else {
+                Join-Path $sourceRoot 'data\default.tsv'
+            }
             [void][IO.Directory]::CreateDirectory((Split-Path -Parent $table))
             $stagedTable = "$table.new.$suffix"
             try {
-                [IO.File]::Copy((Join-Path $sourceRoot 'data\flypy.tsv'), $stagedTable)
+                [IO.File]::Copy($tableSource, $stagedTable)
                 [IO.File]::Move($stagedTable, $table)
             } catch [IO.IOException] {
                 if (![IO.File]::Exists($table)) { throw }

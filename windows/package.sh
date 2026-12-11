@@ -19,15 +19,12 @@ files = {
     "WINDOWS.md": Path("WINDOWS.md"),
     "THIRD_PARTY_NOTICES.md": Path("THIRD_PARTY_NOTICES.md"),
     "data/README.md": Path("data/README.md"),
-    "data/flypy.tsv": Path("prototype/flypy.tsv" if local_xhup else "data/default-flypy.tsv"),
+    "data/default.tsv": Path("prototype/flypy.tsv" if local_xhup else "data/default.tsv"),
     "windows/build/ZijingIME.dll": build / "ZijingIME.dll",
     "windows/build/ZijingTableEditor.exe": build / "ZijingTableEditor.exe",
     "licenses/GCC-MinGW-w64.txt": share / "doc/gcc-mingw-w64-base/copyright",
     "licenses/MinGW-w64.txt": share / "doc/mingw-w64-common/copyright",
 }
-if not local_xhup:
-    for name in ("CC0-1.0.txt", "yi-bai-ids.txt", "mozillazg-pinyin-data.txt"):
-        files[f"licenses/{name}"] = Path("data/licenses") / name
 for name in ("GPL-2", "GPL-3", "LGPL-2", "LGPL-2.1"):
     files[f"licenses/{name}.txt"] = share / f"common-licenses/{name}"
 for path in files.values():

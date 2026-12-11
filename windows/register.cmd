@@ -1,7 +1,7 @@
 @echo off
 setlocal
 set "dll=%~dp0build\ZijingIME.dll"
-set "table=%~dp0..\data\flypy.tsv"
+set "table=%~dp0..\data\default.tsv"
 set "result=1"
 
 if not exist "%dll%" (
