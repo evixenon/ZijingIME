@@ -5,12 +5,16 @@
 
 namespace {
 constexpr int inset = 8;
-constexpr int text_inset = 16;
-constexpr int header_height = 32;
-constexpr int row_height = 36;
+constexpr int text_inset = 22;
+constexpr int header_height = 22;
+constexpr int row_height = 27;
+constexpr int cell_padding = 6;
+constexpr int number_width = 15;
+constexpr int cell_gap = 4;
+constexpr int corner = 14;
 
 struct Palette {
-    COLORREF surface, border, ink, secondary, selected, selected_text;
+    COLORREF surface, border, ink, secondary, selected, selected_text, accent;
 };
 
 Palette Colors() {
@@ -19,10 +23,11 @@ Palette Colors() {
     if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) &&
         (contrast.dwFlags & HCF_HIGHCONTRASTON)) {
         return {GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_WINDOWTEXT), GetSysColor(COLOR_WINDOWTEXT),
-                GetSysColor(COLOR_WINDOWTEXT), GetSysColor(COLOR_HIGHLIGHT), GetSysColor(COLOR_HIGHLIGHTTEXT)};
+                GetSysColor(COLOR_WINDOWTEXT), GetSysColor(COLOR_HIGHLIGHT), GetSysColor(COLOR_HIGHLIGHTTEXT),
+                GetSysColor(COLOR_HIGHLIGHT)};
     }
-    return {RGB(252, 251, 247), RGB(207, 211, 202), RGB(27, 35, 31),
-            RGB(76, 88, 80), RGB(224, 239, 231), RGB(18, 67, 50)};
+    return {RGB(248, 248, 248), RGB(218, 218, 218), RGB(30, 30, 30),
+            RGB(76, 76, 76), RGB(235, 235, 235), RGB(22, 22, 22), RGB(0, 120, 185)};
 }
 
 void Fill(HDC dc, const RECT& rect, COLORREF color) {
@@ -32,8 +37,19 @@ void Fill(HDC dc, const RECT& rect, COLORREF color) {
     DeleteObject(brush);
 }
 
+void RoundedFill(HDC dc, const RECT& rect, int diameter, COLORREF color) {
+    HBRUSH brush = CreateSolidBrush(color);
+    if (!brush) return;
+    HGDIOBJ old_brush = SelectObject(dc, brush);
+    HGDIOBJ old_pen = SelectObject(dc, GetStockObject(NULL_PEN));
+    RoundRect(dc, rect.left, rect.top, rect.right, rect.bottom, diameter, diameter);
+    SelectObject(dc, old_pen);
+    SelectObject(dc, old_brush);
+    DeleteObject(brush);
+}
+
 void Text(HDC dc, const std::wstring& text, RECT rect, HFONT font, COLORREF color, UINT align = DT_LEFT) {
-    if (text.empty()) return;
+    if (text.empty() || rect.right <= rect.left) return;
     SelectObject(dc, font ? font : GetStockObject(DEFAULT_GUI_FONT));
     SetTextColor(dc, color);
     DrawTextW(dc, text.c_str(), -1, &rect,
@@ -63,10 +79,9 @@ bool CandidateWindow::EnsureWindow(HINSTANCE module, HWND host) {
         return CreateFontW(-Scale(size), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
     };
-    code_font_ = font(16, FW_SEMIBOLD, L"Consolas");
-    label_font_ = font(14, FW_NORMAL, L"Microsoft YaHei UI");
-    candidate_font_ = font(20, FW_NORMAL, L"Microsoft YaHei UI");
-    first_font_ = font(22, FW_SEMIBOLD, L"Microsoft YaHei UI");
+    code_font_ = font(15, FW_NORMAL, L"Consolas");
+    label_font_ = font(13, FW_NORMAL, L"Microsoft YaHei UI");
+    candidate_font_ = font(17, FW_NORMAL, L"Microsoft YaHei UI");
     return true;
 }
 
@@ -75,29 +90,58 @@ void CandidateWindow::Position(const RECT& anchor, bool above) {
     monitor.cbSize = sizeof(monitor);
     if (!GetMonitorInfoW(MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST), &monitor)) return;
     const RECT& work = monitor.rcWork;
-    int width = Scale(216);
-    const int height = Scale(2 * inset + header_height + static_cast<int>(count_) * row_height);
+    const int height = Scale(inset * 2 + header_height + (count_ ? row_height : 0));
+    const int side_space = Scale(text_inset) + Scale(inset);
+    const int gaps = count_ ? (static_cast<int>(count_) - 1) * Scale(cell_gap) : 0;
+    const int cell_chrome = Scale(cell_padding) * 2 + Scale(number_width);
+    const int min_cell = cell_chrome + Scale(17);
+    int row_width = gaps;
     HDC dc = GetDC(window_);
+    const auto measure = [&](const std::wstring& text, HFONT font, int fallback) -> int {
+        if (text.empty()) return 0;
+        if (!dc) return fallback;
+        SelectObject(dc, font ? font : GetStockObject(DEFAULT_GUI_FONT));
+        RECT measured = {};
+        if (!DrawTextW(dc, text.c_str(), -1, &measured, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX))
+            return fallback;
+        return measured.right;
+    };
+    HGDIOBJ previous_font = dc ? GetCurrentObject(dc, OBJ_FONT) : nullptr;
+    page_width_ = measure(page_, label_font_, Scale(50));
+    const int header_width = measure(code_, code_font_, Scale(40)) +
+                             (page_width_ ? Scale(12) + page_width_ : 0);
+    for (size_t i = 0; i < count_; ++i) {
+        cell_widths_[i] = std::max(min_cell, cell_chrome + measure(candidates_[i], candidate_font_, Scale(35)));
+        row_width += cell_widths_[i];
+    }
     if (dc) {
-        HGDIOBJ previous_font = GetCurrentObject(dc, OBJ_FONT);
-        auto measure = [&](const std::wstring& text, HFONT font, int padding) {
-            SelectObject(dc, font ? font : GetStockObject(DEFAULT_GUI_FONT));
-            SIZE size = {};
-            if (GetTextExtentPoint32W(dc, text.c_str(), static_cast<int>(text.size()), &size)) {
-                width = std::max(width, static_cast<int>(size.cx) + Scale(padding));
-            }
-        };
-        for (size_t i = 0; i < count_; ++i) measure(candidates_[i], i ? candidate_font_ : first_font_, 64);
         if (previous_font) SelectObject(dc, previous_font);
         ReleaseDC(window_, dc);
     }
-    width = std::min({width, Scale(512), static_cast<int>(work.right - work.left)});
+    const int width = std::min({std::max(Scale(count_ ? 156 : 78), side_space + std::max(header_width, row_width)),
+                                Scale(560), static_cast<int>(work.right - work.left)});
+    // Keep all selection keys visible: share limited space between long candidates.
+    const int budget = std::max(0, width - side_space - gaps);
+    const int floor = count_ ? std::min(min_cell, budget / static_cast<int>(count_)) : 0;
+    int extra = budget - floor * static_cast<int>(count_);
+    int wanted = row_width - gaps - floor * static_cast<int>(count_);
+    if (wanted > extra) {
+        for (size_t i = 0; i < count_; ++i) {
+            const int growth = cell_widths_[i] - floor;
+            const int granted = wanted ? MulDiv(extra, growth, wanted) : 0;
+            cell_widths_[i] = floor + granted;
+            wanted -= growth;
+            extra -= granted;
+        }
+    }
     const int gap = Scale(4);
     LONG x = std::max(work.left, std::min(anchor.left, work.right - width));
     LONG below = anchor.bottom + gap;
     LONG over = anchor.top - gap - height;
     LONG y = above || (below + height > work.bottom && over >= work.top) ? over : below;
     y = std::max(work.top, std::min(y, work.bottom - height));
+    HRGN shape = CreateRoundRectRgn(0, 0, width, height, Scale(corner), Scale(corner));
+    if (shape && !SetWindowRgn(window_, shape, FALSE)) DeleteObject(shape);
     SetWindowPos(window_, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     InvalidateRect(window_, nullptr, FALSE);
 }
@@ -126,31 +170,35 @@ void CandidateWindow::Paint(HDC target) const {
     Fill(target, client, colors.border);
     RECT surface = client;
     InflateRect(&surface, -Scale(1), -Scale(1));
-    Fill(target, surface, colors.surface);
+    RoundedFill(target, surface, Scale(corner - 2), colors.surface);
     SetBkMode(target, TRANSPARENT);
-    RECT header = {Scale(text_inset), Scale(inset), client.right - Scale(text_inset), Scale(inset + header_height)};
+    RECT accent = {Scale(inset), Scale(inset + 2), Scale(inset + 3), client.bottom - Scale(inset + 2)};
+    RoundedFill(target, accent, Scale(3), colors.accent);
+
+    RECT header = {Scale(text_inset), Scale(inset), client.right - Scale(inset), Scale(inset + header_height)};
+    if (page_width_) {
+        RECT page = header;
+        page.left = std::max(header.left, header.right - page_width_);
+        Text(target, page_, page, label_font_, colors.secondary, DT_RIGHT);
+        header.right = page.left - Scale(12);
+    }
     Text(target, code_, header, code_font_, colors.ink);
-    Text(target, page_, header, label_font_, colors.secondary, DT_RIGHT);
-    LONG top = header.bottom;
+
+    LONG left = Scale(text_inset);
+    const LONG top = header.bottom;
+    const LONG bottom = Scale(inset + header_height + row_height);
+    const int pad = Scale(cell_padding);
     for (size_t i = 0; i < count_; ++i) {
-        const LONG bottom = Scale(inset + header_height + (static_cast<int>(i) + 1) * row_height);
-        if (i == 0) {
-            HBRUSH brush = CreateSolidBrush(colors.selected);
-            if (brush) {
-                HGDIOBJ old_brush = SelectObject(target, brush);
-                HGDIOBJ old_pen = SelectObject(target, GetStockObject(NULL_PEN));
-                RoundRect(target, Scale(inset), top, client.right - Scale(inset), bottom, Scale(8), Scale(8));
-                SelectObject(target, old_pen);
-                SelectObject(target, old_brush);
-                DeleteObject(brush);
-            }
-        }
-        const COLORREF text_color = i ? colors.ink : colors.selected_text;
-        RECT number = {Scale(text_inset), top, Scale(36), bottom};
-        Text(target, std::to_wstring(i + 1), number, code_font_, i ? colors.secondary : text_color);
-        RECT candidate = {Scale(40), top, client.right - Scale(text_inset), bottom};
-        Text(target, candidates_[i], candidate, i ? candidate_font_ : first_font_, text_color);
-        top = bottom;
+        const LONG right = left + cell_widths_[i];
+        if (i == 0) RoundedFill(target, {left, top, right, bottom}, Scale(6), colors.selected);
+        const COLORREF color = i ? colors.ink : colors.selected_text;
+        const LONG text_left = left + pad;
+        const LONG text_right = right - pad;
+        RECT number = {text_left, top, std::min(text_right, text_left + Scale(number_width)), bottom};
+        Text(target, std::to_wstring(i + 1), number, label_font_, i ? colors.secondary : color);
+        RECT candidate = {text_left + Scale(number_width), top, text_right, bottom};
+        Text(target, candidates_[i], candidate, candidate_font_, color);
+        left = right + Scale(cell_gap);
     }
     if (saved) RestoreDC(target, saved);
 }
@@ -158,12 +206,14 @@ void CandidateWindow::Paint(HDC target) const {
 void CandidateWindow::Hide() {
     if (window_) ShowWindow(window_, SW_HIDE);
     code_.clear();
+    page_.clear();
+    page_width_ = 0;
     for (auto& candidate : candidates_) candidate.clear();
     count_ = 0;
 }
 
 void CandidateWindow::ReleaseFonts() {
-    for (auto* font : {&code_font_, &label_font_, &candidate_font_, &first_font_}) {
+    for (auto* font : {&code_font_, &label_font_, &candidate_font_}) {
         if (*font) DeleteObject(*font);
         *font = nullptr;
     }

@@ -43,8 +43,14 @@ int main(int argc, char** argv) {
     input.Select(0, true, submit);
     assert(!input.Pending());
     type(L"abcd");
+    input.TurnPage(false);
+    assert(coded(L"abcd") && input.Page() == 0 && text == L"你好");
     input.TurnPage(true);
-    assert(input.Page() == 1 && wcscmp(input.Candidate(0), L"四") == 0);
+    input.TurnPage(true);
+    assert(coded(L"abcd") && input.Page() == 1 && wcscmp(input.Candidate(0), L"四") == 0);
+    input.TurnPage(false);
+    assert(input.Page() == 0 && wcscmp(input.Candidate(0), L"一") == 0);
+    input.TurnPage(true);
     result = Result::retry;
     type(L"s");
     assert(coded(L"abcd") && input.Page() == 1 && text == L"你好");
@@ -64,7 +70,9 @@ int main(int argc, char** argv) {
     assert(!input.Pending());
     for (auto code : {L"z", L"zzzz"}) {
         type(code);
-        assert(coded(code));
+        input.TurnPage(true);
+        input.TurnPage(false);
+        assert(coded(code) && input.Page() == 0 && !input.Candidate(0));
         input.Select(0, true, submit);
         assert(!input.Pending() && text == L"你好一新四");
     }

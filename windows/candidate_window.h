@@ -12,10 +12,11 @@ class CandidateWindow {
     HFONT code_font_ = nullptr;
     HFONT label_font_ = nullptr;
     HFONT candidate_font_ = nullptr;
-    HFONT first_font_ = nullptr;
     std::wstring code_;
     std::wstring page_;
     std::array<std::wstring, InputState::page_size> candidates_;
+    std::array<int, InputState::page_size> cell_widths_ = {};
+    int page_width_ = 0;
     size_t count_ = 0;
 
     static LRESULT CALLBACK Procedure(HWND window, UINT message, WPARAM wparam, LPARAM lparam);

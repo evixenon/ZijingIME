@@ -543,20 +543,41 @@ class TextService final : public ITfTextInputProcessor, public ITfKeyEventSink,
         return hr != S_OK || result != S_OK;
     }
 
-    enum class KeyAction { pass, handle, commit_then_pass };
+    static bool SymbolKey(WPARAM key, bool shift) {
+        return (key >= VK_OEM_1 && key <= VK_OEM_3) || (key >= VK_OEM_4 && key <= VK_OEM_8) ||
+            key == VK_OEM_102 || (key >= VK_MULTIPLY && key <= VK_DIVIDE) ||
+            (shift && key >= '0' && key <= '9');
+    }
+
+    enum class KeyAction { pass, handle, ignore, page_up, page_down, commit_then_pass };
 
     KeyAction RouteKey(ITfContext* context, WPARAM key, bool test) {
         HWND window = GuiInfo().hwndFocus;
         if (input_.Pending() && (!SameContext(context_.get(), context) || input_window_ != window)) Cancel();
         const bool reload = ReloadKey(key);
-        const bool chinese_key = input_.Chinese() && !ModifierHeld() && GetKeyState(VK_SHIFT) >= 0;
+        const bool shift = GetKeyState(VK_SHIFT) < 0;
+        const bool shortcut = ModifierHeld();
+        const bool chinese = input_.Chinese();
+        const bool pending = chinese && input_.Pending();
+        const bool chinese_key = chinese && !shortcut && !shift;
         const bool letter = chinese_key && key >= 'A' && key <= 'Z' && (GetKeyState(VK_CAPITAL) & 1) == 0;
-        const bool candidate_key = chinese_key && input_.Pending() &&
-            (key == VK_BACK || key == VK_SPACE || key == VK_PRIOR || key == VK_NEXT || (key >= '1' && key <= '3'));
-        const bool handled = reload || letter || candidate_key || (chinese_key && key == VK_ESCAPE);
+        const bool candidate_key = chinese_key && pending &&
+            (key == VK_BACK || key == VK_SPACE || (key >= '1' && key <= '3'));
+        KeyAction pending_action = KeyAction::pass;
+        const bool symbol = pending && SymbolKey(key, shift);
+        if (pending && !shortcut) {
+            if ((!shift && (key == VK_PRIOR || key == VK_OEM_MINUS)) || key == VK_SUBTRACT)
+                pending_action = KeyAction::page_up;
+            else if ((!shift && key == VK_NEXT) || key == VK_OEM_PLUS || key == VK_ADD)
+                pending_action = KeyAction::page_down;
+            else if (symbol)
+                pending_action = KeyAction::ignore;
+        }
+        const bool handled = reload || letter || candidate_key || (chinese_key && key == VK_ESCAPE) ||
+            pending_action != KeyAction::pass;
         const bool modifier = key == VK_SHIFT || key == VK_CONTROL || key == VK_MENU || key == VK_LWIN ||
             key == VK_RWIN || (key >= VK_LSHIFT && key <= VK_RMENU);
-        const bool commit_then_pass = !handled && !modifier && input_.HasFullCodeCandidate();
+        const bool commit_then_pass = !handled && !modifier && !symbol && input_.HasFullCodeCandidate();
         if (test && !commit_then_pass &&
             (key == VK_RETURN || key == VK_TAB || key == VK_LEFT || key == VK_RIGHT ||
              key == VK_UP || key == VK_DOWN || key == VK_HOME || key == VK_END)) Cancel();
@@ -569,6 +590,7 @@ class TextService final : public ITfTextInputProcessor, public ITfKeyEventSink,
             if (!table_.Available()) LoadTable(false);
             return table_.Available() ? KeyAction::handle : KeyAction::pass;
         }
+        if (pending_action != KeyAction::pass) return pending_action;
         if (handled) return KeyAction::handle;
         return commit_then_pass ? KeyAction::commit_then_pass : KeyAction::pass;
     }
@@ -756,7 +778,7 @@ public:
     HRESULT STDMETHODCALLTYPE OnKeyDown(ITfContext* context, WPARAM key, LPARAM data, BOOL* eaten) override {
         const auto action = RouteKey(context, key, false);
         *eaten = action != KeyAction::pass;
-        if (!*eaten) return S_OK;
+        if (!*eaten || action == KeyAction::ignore) return S_OK;
         if (ReloadKey(key)) {
             if (!(data & 0x40000000)) {
                 LoadTable();
@@ -771,8 +793,8 @@ public:
         } else if (key == VK_ESCAPE) {
             if (!(data & 0x40000000)) ToggleMode(context);
             return S_OK;
-        } else if (key == VK_PRIOR || key == VK_NEXT) {
-            input_.TurnPage(key == VK_NEXT);
+        } else if (action == KeyAction::page_up || action == KeyAction::page_down) {
+            input_.TurnPage(action == KeyAction::page_down);
         } else if (key == VK_BACK) {
             input_.Backspace();
         } else if (key == VK_SPACE || (key >= '1' && key <= '3')) {
