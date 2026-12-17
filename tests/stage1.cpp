@@ -93,6 +93,26 @@ int main(int argc, char** argv) {
     type(L"s");
     assert(!input.Pending() && text == L"你好一新四nih");
 
+    text.clear();
+    result = Result::submitted;
+    for (const auto* code : {L"sdf", L"abcd", L"zzzz"}) {
+        type(code);
+        input.TurnPage(true);
+        const auto page = input.Page();
+        result = Result::retry;
+        assert(input.CommitCode(submit) == Result::retry);
+        assert(coded(code) && input.Page() == page && text.empty());
+        result = Result::submitted;
+        assert(input.CommitCode(submit) == Result::submitted);
+        assert(!input.Pending() && input.Page() == 0 && input.Chinese() && text == code);
+        text.clear();
+    }
+    type(L"nih");
+    result = Result::target_lost;
+    assert(input.CommitCode(submit) == Result::target_lost);
+    assert(!input.Pending() && text.empty());
+    assert(input.CommitCode(submit) == Result::submitted);
+
     assert(table.Find(L"oovv")->front() == L"个人词条");
     assert(table.Load(path, L"Zijing IME test build"));
     result = Result::submitted;

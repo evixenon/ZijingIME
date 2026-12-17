@@ -58,6 +58,10 @@ void InputState::Select(size_t index, bool space, const Submit& submit) {
     else if (space && !Candidates()) Cancel();
 }
 
+InputState::CommitResult InputState::CommitCode(const Submit& submit) {
+    return Pending() ? Commit(code_, submit) : CommitResult::submitted;
+}
+
 void InputState::Toggle(const Submit& submit) {
-    if (!Pending() || Commit(code_, submit) == CommitResult::submitted) chinese_ = !chinese_;
+    if (CommitCode(submit) == CommitResult::submitted) chinese_ = !chinese_;
 }

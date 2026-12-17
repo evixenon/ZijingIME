@@ -561,8 +561,8 @@ class TextService final : public ITfTextInputProcessor, public ITfKeyEventSink,
         const bool pending = chinese && input_.Pending();
         const bool chinese_key = chinese && !shortcut && !shift;
         const bool letter = chinese_key && key >= 'A' && key <= 'Z' && (GetKeyState(VK_CAPITAL) & 1) == 0;
-        const bool candidate_key = chinese_key && pending &&
-            (key == VK_BACK || key == VK_SPACE || (key >= '1' && key <= '3'));
+        const bool pending_key = chinese_key && pending &&
+            (key == VK_BACK || key == VK_RETURN || key == VK_SPACE || (key >= '1' && key <= '3'));
         KeyAction pending_action = KeyAction::pass;
         const bool symbol = pending && SymbolKey(key, shift);
         if (pending && !shortcut) {
@@ -573,12 +573,12 @@ class TextService final : public ITfTextInputProcessor, public ITfKeyEventSink,
             else if (symbol)
                 pending_action = KeyAction::ignore;
         }
-        const bool handled = reload || letter || candidate_key || (chinese_key && key == VK_ESCAPE) ||
+        const bool handled = reload || letter || pending_key || (chinese_key && key == VK_ESCAPE) ||
             pending_action != KeyAction::pass;
         const bool modifier = key == VK_SHIFT || key == VK_CONTROL || key == VK_MENU || key == VK_LWIN ||
             key == VK_RWIN || (key >= VK_LSHIFT && key <= VK_RMENU);
         const bool commit_then_pass = !handled && !modifier && !symbol && input_.HasFullCodeCandidate();
-        if (test && !commit_then_pass &&
+        if (test && !handled && !commit_then_pass &&
             (key == VK_RETURN || key == VK_TAB || key == VK_LEFT || key == VK_RIGHT ||
              key == VK_UP || key == VK_DOWN || key == VK_HOME || key == VK_END)) Cancel();
         if (!input_.Pending() && !handled) return KeyAction::pass;
@@ -797,6 +797,8 @@ public:
             input_.TurnPage(action == KeyAction::page_down);
         } else if (key == VK_BACK) {
             input_.Backspace();
+        } else if (key == VK_RETURN) {
+            input_.CommitCode(submit);
         } else if (key == VK_SPACE || (key >= '1' && key <= '3')) {
             input_.Select(key == VK_SPACE ? 0 : key - '1', key == VK_SPACE, submit);
         } else {

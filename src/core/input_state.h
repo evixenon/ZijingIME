@@ -29,6 +29,7 @@ public:
     void TurnPage(bool forward);
     void Backspace();
     CommitResult FinishFullCode(const Submit& submit);
+    CommitResult CommitCode(const Submit& submit);
     void Letter(wchar_t letter, const Submit& submit, const std::function<void()>& start_group = {});
     void Select(size_t index, bool space, const Submit& submit);
     void Toggle(const Submit& submit);
