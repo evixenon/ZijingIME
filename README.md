@@ -1,8 +1,8 @@
 # 字径 · Zijing IME
 
-字径是一款面向 Windows 的小鹤音形输入法，支持连续打码、四码唯一候选自动上屏，以及用图形界面维护个人码表。码表使用 UTF-8 文本，可通过 Git 同步。
+字径是一款小鹤音形输入法，支持连续打码和四码唯一候选自动上屏。Windows 版还提供图形码表编辑器。码表使用 UTF-8 文本，可通过 Git 同步。
 
-[下载 Windows x64 发布包](https://github.com/evixenon/ZijingIME/releases)
+[下载 Windows x64 发布包](https://github.com/evixenon/ZijingIME/releases) · [Linux 试用版（Fcitx 5）](https://github.com/evixenon/ZijingIME/blob/main/LINUX.md)
 
 ## 安装 Windows x64 版
 

@@ -1,6 +1,6 @@
 # 贡献指南
 
-字径目前以 Windows 输入兼容性和小鹤音形日常输入为重点。用户操作见 [Windows 使用指南](WINDOWS.md)。
+字径的 Windows 和 Linux 版共用 `src/core` 中的输入规则和码表解析。用户操作见 [Windows 使用指南](WINDOWS.md)和 [Linux 试用指南](LINUX.md)。
 
 ## 提交改动
 
@@ -14,6 +14,10 @@
 
 在 WSL 或 Linux 的仓库根目录运行 `bash tests/run.sh`，验证共用输入规则、码表草稿和保存后重载的候选顺序。可追加 `stage1` 或 `stage2` 单独验证。Windows 打包及手工验收见 [发布指南](RELEASES.md)。
 
-## 本地诊断
+## Linux 构建与回归
+
+按 [Linux 试用指南](LINUX.md) 准备依赖。`make -C linux check` 在临时目录安装插件，用隔离的 Fcitx 5 实例和测试码表验证输入与重载，不需要正在运行的桌面会话。修改共享输入规则时同时运行 `bash tests/run.sh stage1`。
+
+## Windows 本地诊断
 
 在 `%LOCALAPPDATA%\ZijingIME` 创建空文件 `diagnostics.on`，再重载码表，即可开启诊断。`diagnostics.log` 只记录事件类型、结果和错误码。删除开关文件并重载即可关闭诊断。
