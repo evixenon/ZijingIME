@@ -4,7 +4,7 @@
 
 ## 构建和安装
 
-需要 C++17 编译器、GNU Make、pkg-config 和 Fcitx 5 开发文件（`Fcitx5Core` 5.0.14 或更高版本）。在仓库根目录执行：
+需要 C++20 编译器、GNU Make、pkg-config 和 Fcitx 5 开发文件（`Fcitx5Core` 5.0.14 或更高版本）。在仓库根目录执行：
 
 ```sh
 make -C linux

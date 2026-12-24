@@ -12,7 +12,7 @@ SOURCES = zijing.cpp $(CORE)/code_table.cpp $(CORE)/input_state.cpp
 .PHONY: install uninstall check
 $(BUILD)/libzijing.so: $(SOURCES) $(wildcard $(CORE)/*.h)
 	mkdir -p $(BUILD)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -fPIC -shared -I$(CORE) $(SOURCES) $(LDFLAGS) -Wl,-z,defs $(FCITX_FLAGS) -o $@
+	$(CXX) -std=c++20 $(CPPFLAGS) $(CXXFLAGS) -fPIC -shared -I$(CORE) $(SOURCES) $(LDFLAGS) -Wl,-z,defs $(FCITX_FLAGS) -o $@
 
 install: $(BUILD)/libzijing.so
 	install -Dm755 $< $(DESTDIR)$(LIBDIR)/libzijing.so
@@ -24,7 +24,7 @@ uninstall:
 
 $(BUILD)/test-linux: ../tests/linux.cpp
 	mkdir -p $(BUILD)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -UNDEBUG $< $(LDFLAGS) $(FCITX_FLAGS) -o $@
+	$(CXX) -std=c++20 $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG $< $(LDFLAGS) $(FCITX_FLAGS) -o $@
 
 check: $(BUILD)/test-linux $(BUILD)/libzijing.so
 	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
