@@ -93,6 +93,37 @@ int main(int argc, char** argv) {
     InputContextEvent reset(&ic, EventType::InputContextReset);
     engine->deactivate(*entry, reset);
     assert(panel.empty() && !press(FcitxKey_space));
+    ic.output.clear();
+    assert(!press(FcitxKey_grave) && !press(FcitxKey_apostrophe));
+    type("a`");
+    assert(panel.auxUp().toString() == "a");
+    assert(press(FcitxKey_Escape));
+    std::ofstream(table.parent_path() / "search.tsv")
+        << "一\tzx\tvi\tzux\n二\tzu\tvi\t\n操\tfm\tcc\tfkkkm\n跖\tzu\tvi\tzu\n𠮷\tzu\tji vi\tzu\n";
+    type("zu`");
+    assert(panel.auxUp().toString() == "形  zu  1/2");
+    assert(press(FcitxKey_Page_Down) && press(FcitxKey_space));
+    assert(ic.output == "一" && panel.empty());
+    type("vi`'zu");
+    assert(panel.auxUp().toString() == "音形  vi'zu  1/2");
+    assert(press(FcitxKey_Return) && ic.output == "一");
+    assert(press(FcitxKey_1) && ic.output == "一跖" && panel.empty());
+    type("fk`kkm");
+    assert(panel.auxUp().toString() == "形  fkkkm" && ic.output == "一跖");
+    panel.candidateList()->candidate(0).select(&ic);
+    assert(ic.output == "一跖操" && panel.empty());
+    type("ji`'");
+    assert(press(FcitxKey_space) && ic.output == "一跖操𠮷");
+    type("z`");
+    assert(press(FcitxKey_BackSpace) && panel.empty());
+    type("zu`");
+    assert(press(FcitxKey_Escape) && panel.empty());
+    type("zu`");
+    ic.focusOut();
+    assert(panel.empty() && ic.output == "一跖操𠮷");
+    ic.focusIn();
+    type("a");
+    assert(press(FcitxKey_space) && ic.output == "一跖操𠮷好");
     ic.setCapabilityFlags(CapabilityFlag::Password);
     assert(!press(FcitxKey_a));
 }

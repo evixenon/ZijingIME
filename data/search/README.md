@@ -1,6 +1,6 @@
 # 独立检索字库
 
-用于 Windows 本地试用，不读取、修改或合并 `default.tsv`。原始快照和生成表不纳入 Git 或公开发布包，公开分发前需分别核实数据授权。
+用于 Windows 和 Linux 本地试用，不读取、修改或合并 `default.tsv`。原始快照和生成表不纳入 Git 或公开发布包，公开分发前需分别核实数据授权。
 
 ## 从仓库根目录重建
 
@@ -24,7 +24,7 @@ bash windows/package.sh windows/build/search-trial/local.zip windows/build/searc
 
 ## 运行时字库
 
-仅 `--local-search` 将 `build/search.tsv` 作为 `windows/build/ZijingSearch.tsv` 放入本地试用包。使用方法见 [Windows 使用指南](../../WINDOWS.md)。
+Linux 从个人码表所在目录读取 `search.tsv`，见仓库中的 `LINUX.md`。Windows 仅 `--local-search` 将 `build/search.tsv` 作为 `windows/build/ZijingSearch.tsv` 放入本地试用包。使用方法见 [Windows 使用指南](../../WINDOWS.md)。
 
 每字一行，按 Unicode 码点递增：单字、原两位形码、双拼列表、完整形码列表。字段用 Tab 分隔，列表用空格分隔。最后一列可空，仍保留末尾 Tab。每字只返回一次，完整形码精确匹配优先，其次原两码精确匹配，最后前缀匹配，组内按码点排序。指定双拼时先精确过滤音节。
 

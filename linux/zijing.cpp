@@ -56,6 +56,7 @@ void Render(InputContext* ic, const FactoryFor<State>& factory) {
     panel.reset();
     if (input.Pending()) {
         auto code = Utf8(input.Code());
+        if (input.Searching()) code.insert(0, code.find('\'') == code.npos ? "形  " : "音形  ");
         if (input.Pages() > 1) {
             code += "  " + std::to_string(input.Page() + 1) + "/" + std::to_string(input.Pages());
         }
@@ -85,6 +86,7 @@ class Zijing : public InputMethodEngine {
     const std::filesystem::path path_ = TablePath();
     struct stat loaded_ {};
     CodeTable table_;
+    SearchTable search_;
     FactoryFor<State> factory_{[this](InputContext&) { return new State(table_); }};
 
     void Reload() {
@@ -124,6 +126,10 @@ public:
             input.Letter(sym, Submit(ic), [this] { Reload(); });
         } else if (!input.Pending()) {
             return;
+        } else if (key.check(FcitxKey_grave)) {
+            if (search_.Available() || search_.Load(path_.parent_path() / "search.tsv")) input.BeginSearch(search_);
+        } else if (input.Searching() && key.check(FcitxKey_apostrophe)) {
+            input.SeparateSound();
         } else if (key.check(FcitxKey_Escape)) {
             input.Cancel();
         } else if (key.check(FcitxKey_BackSpace)) {
