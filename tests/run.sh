@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
-if (($# == 0)); then set -- stage1 stage2; fi
+if (($# == 0)); then set -- stage1 stage2 stage4; fi
 temp=$(mktemp -d)
 trap 'rm -rf -- "$temp"' EXIT
 for test in "$@"; do

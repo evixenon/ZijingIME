@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
-archive=${1:?Usage: bash windows/package.sh OUTPUT.zip [BUILD_DIR] [--local-xhup]}
+archive=${1:?Usage: bash windows/package.sh OUTPUT.zip [BUILD_DIR] [--local-xhup|--local-search]}
 build=${2:-windows/build}
 toolchain_docs=${MINGW_DOC_ROOT:-/usr/share}
 python3 - "$archive" "$build" "$toolchain_docs" "${3:-}" <<'PY'
@@ -11,7 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 output, build, share = map(Path, sys.argv[1:4])
 variant = sys.argv[4]
-if variant not in ("", "--local-xhup"):
+if variant not in ("", "--local-xhup", "--local-search"):
     sys.exit(f"Unknown package option: {variant}")
 local_xhup = variant == "--local-xhup"
 files = {
@@ -25,6 +25,9 @@ files = {
     "licenses/GCC-MinGW-w64.txt": share / "doc/gcc-mingw-w64-base/copyright",
     "licenses/MinGW-w64.txt": share / "doc/mingw-w64-common/copyright",
 }
+if variant == "--local-search":
+    files["windows/build/ZijingSearch.tsv"] = Path("data/search/build/search.tsv")
+    files["data/search/README.md"] = Path("data/search/README.md")
 for name in ("GPL-2", "GPL-3", "LGPL-2", "LGPL-2.1"):
     files[f"licenses/{name}.txt"] = share / f"common-licenses/{name}"
 for path in files.values():

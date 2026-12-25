@@ -5,3 +5,5 @@
 /windows/build/
 /data/flypy.tsv
 /linux/build/
+/data/search/build/
+/data/search/__pycache__/

@@ -1,4 +1,5 @@
 #include "installed_table.h"
+#include "code_table.h"
 #include <windows.h>
 #include <commctrl.h>
 #include "editor_resource.h"
@@ -90,7 +91,9 @@ INT_PTR CALLBACK EntryForm::Dialog(HWND hwnd, UINT message, WPARAM wparam, LPARA
 
 class Editor {
 public:
-    explicit Editor(std::filesystem::path path) : path_(std::move(path)) {}
+    explicit Editor(const std::filesystem::path& exe) : path_(InstalledTablePath(exe)) {
+        search_.Load(InstalledSearchPath(exe));
+    }
     INT_PTR Handle(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
 
 private:
@@ -121,6 +124,7 @@ private:
 
     HWND hwnd_ = nullptr;
     std::filesystem::path path_;
+    SearchTable search_;
     HFONT code_font_ = nullptr;
     HIMAGELIST row_height_ = nullptr;
     bool exact_code_ = false;
@@ -268,6 +272,8 @@ void Editor::RefreshQuery(std::optional<size_t> row) {
     updating_results_ = true;
     results_.clear();
     auto query = ControlText(Control(IDC_QUERY));
+    auto hint = !IsCode(query) && query.size() <= 2 && !query.empty() ? search_.Describe(query) : L"";
+    SetDlgItemTextW(hwnd_, IDC_SEARCH_HINT, hint.c_str());
     if (draft_ && !query.empty()) {
         if (IsCode(query)) results_ = draft_->FindCode(query);
         if (!exact_code_) {
@@ -479,7 +485,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         MessageBoxW(nullptr, L"无法初始化码表编辑器的列表控件。", title, MB_OK | MB_ICONERROR);
         return 1;
     }
-    Editor editor(InstalledTablePath(exe));
+    Editor editor(exe);
     if (DialogBoxParamW(instance, MAKEINTRESOURCEW(IDD_EDITOR), nullptr, Dialog, reinterpret_cast<LPARAM>(&editor)) == -1) {
         MessageBoxW(nullptr, L"无法打开码表编辑器窗口。", title, MB_OK | MB_ICONERROR);
         return 1;

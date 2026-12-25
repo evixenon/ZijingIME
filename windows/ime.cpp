@@ -393,6 +393,8 @@ class TextService final : public ITfTextInputProcessor, public ITfKeyEventSink,
     CandidateWindow popup_;
     HWND input_window_ = nullptr;
     CodeTable table_;
+    SearchTable search_;
+    std::filesystem::path search_path_;
     InputState input_{table_};
     std::filesystem::path table_path_;
     std::optional<WIN32_FILE_ATTRIBUTE_DATA> table_stamp_;
@@ -426,7 +428,10 @@ class TextService final : public ITfTextInputProcessor, public ITfKeyEventSink,
             wchar_t path[MAX_PATH];
             if (table_path_.empty()) {
                 DWORD length = GetModuleFileNameW(module, path, ARRAYSIZE(path));
-                if (length && length < ARRAYSIZE(path)) table_path_ = InstalledTablePath(path);
+                if (length && length < ARRAYSIZE(path)) {
+                    table_path_ = InstalledTablePath(path);
+                    search_path_ = InstalledSearchPath(path);
+                }
             }
             if (force) {
                 if (local_dir_.empty()) {
@@ -549,7 +554,7 @@ class TextService final : public ITfTextInputProcessor, public ITfKeyEventSink,
             (shift && key >= '0' && key <= '9');
     }
 
-    enum class KeyAction { pass, handle, ignore, page_up, page_down, commit_then_pass };
+    enum class KeyAction { pass, handle, ignore, search, separate, page_up, page_down, commit_then_pass };
 
     KeyAction RouteKey(ITfContext* context, WPARAM key, bool test) {
         HWND window = GuiInfo().hwndFocus;
@@ -570,6 +575,10 @@ class TextService final : public ITfTextInputProcessor, public ITfKeyEventSink,
                 pending_action = KeyAction::page_up;
             else if ((!shift && key == VK_NEXT) || key == VK_OEM_PLUS || key == VK_ADD)
                 pending_action = KeyAction::page_down;
+            else if (!shift && key == VK_OEM_3)
+                pending_action = KeyAction::search;
+            else if (!shift && key == VK_OEM_7 && input_.Searching())
+                pending_action = KeyAction::separate;
             else if (symbol)
                 pending_action = KeyAction::ignore;
         }
@@ -790,8 +799,15 @@ public:
         if (action == KeyAction::commit_then_pass) {
             // Keep the key from reaching the application before a pending commit can be retried.
             *eaten = input_.FinishFullCode(submit) == CommitResult::retry;
+        } else if (action == KeyAction::search) {
+            if (search_.Available() || search_.Load(search_path_)) input_.BeginSearch(search_);
+            else Log("search", "unavailable", E_FAIL);
+        } else if (action == KeyAction::separate) {
+            input_.SeparateSound();
         } else if (key == VK_ESCAPE) {
-            if (!(data & 0x40000000)) ToggleMode(context);
+            if (data & 0x40000000) return S_OK;
+            if (input_.Searching()) Cancel();
+            else ToggleMode(context);
             return S_OK;
         } else if (action == KeyAction::page_up || action == KeyAction::page_down) {
             input_.TurnPage(action == KeyAction::page_down);

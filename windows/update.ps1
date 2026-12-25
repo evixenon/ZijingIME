@@ -7,7 +7,9 @@ function Update-ZijingFiles($source, $destination) {
     $files = @()
     $suffix = [Guid]::NewGuid().ToString('N')
     try {
-        foreach ($name in 'ZijingTableEditor.exe', 'ZijingIME.dll') {
+        $names = @('ZijingTableEditor.exe', 'ZijingIME.dll')
+        if ([IO.File]::Exists((Join-Path $source 'ZijingSearch.tsv'))) { $names += 'ZijingSearch.tsv' }
+        foreach ($name in $names) {
             $incoming = Join-Path $source $name
             $target = Join-Path $destination $name
             $incomingHash = (Get-FileHash -LiteralPath $incoming).Hash

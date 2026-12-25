@@ -12,7 +12,7 @@
 
 使用 `bash windows/build.sh` 构建输入法和修改器，注册方法与发布包相同。可传入绝对路径作为构建目录，在原安装的 DLL 被占用时构建独立副本。
 
-在 WSL 或 Linux 的仓库根目录运行 `bash tests/run.sh`，验证共用输入规则、码表草稿和保存后重载的候选顺序。可追加 `stage1` 或 `stage2` 单独验证。Windows 打包及手工验收见 [发布指南](RELEASES.md)。
+在 WSL 或 Linux 的仓库根目录运行 `bash tests/run.sh`，验证共用输入规则、码表草稿和保存后重载的候选顺序。可追加 `stage1`、`stage2` 或 `stage4` 单独验证。Windows 打包及手工验收见 [发布指南](RELEASES.md)。
 
 ## Linux 构建与回归
 
@@ -21,3 +21,7 @@
 ## Windows 本地诊断
 
 在 `%LOCALAPPDATA%\ZijingIME` 创建空文件 `diagnostics.on`，再重载码表，即可开启诊断。`diagnostics.log` 只记录事件类型、结果和错误码。删除开关文件并重载即可关闭诊断。
+
+## 单字检索数据
+
+[独立字库的来源、清洗与验证](data/search/README.md)。检索数据与个人码表分开维护。

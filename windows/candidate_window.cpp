@@ -150,6 +150,7 @@ void CandidateWindow::Show(HINSTANCE module, HWND host, const RECT& anchor, bool
                            const InputState& input) {
     if (!EnsureWindow(module, host)) return;
     code_ = input.Code();
+    if (input.Searching()) code_.insert(0, code_.find(L"'") == code_.npos ? L"形  " : L"音形  ");
     page_.clear();
     const size_t pages = input.Pages();
     if (pages > 1) page_ = std::to_wstring(input.Page() + 1) + L" / " + std::to_wstring(pages);
